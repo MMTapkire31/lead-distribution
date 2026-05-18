@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Service {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  leads       Lead[]
+  mandatoryAssignments MandatoryRule[]
+  allocationStates     AllocationState[]
+}
+
+model Provider {
+  id               Int      @id @default(autoincrement())
+  name             String   @unique
+  monthlyQuota     Int      @default(10)
+  leadsReceived    Int      @default(0)
+  assignments      LeadAssignment[]
+  allocationStates AllocationState[]
+}
+
+model Lead {
+  id          Int      @id @default(autoincrement())
+  name        String
+  phone       String
+  city        String
+  description String
+  serviceId   Int
+  service     Service  @relation(fields: [serviceId], references: [id])
+  assignments LeadAssignment[]
+  createdAt   DateTime @default(now())
+
+  @@unique([phone, serviceId])  // duplicate rule at DB level
+}
+
+model LeadAssignment {
+  id         Int      @id @default(autoincrement())
+  leadId     Int
+  providerId Int
+  lead       Lead     @relation(fields: [leadId], references: [id])
+  provider   Provider @relation(fields: [providerId], references: [id])
+  assignedAt DateTime @default(now())
+
+  @@unique([leadId, providerId])  // same provider can't get same lead twice
+}
+
+model MandatoryRule {
+  id         Int      @id @default(autoincrement())
+  serviceId  Int
+  providerId Int
+  service    Service  @relation(fields: [serviceId], references: [id])
+}
+
+model AllocationState {
+  id         Int      @id @default(autoincrement())
+  serviceId  Int
+  providerId Int
+  turnOrder  Int      // lower = next in line
+  service    Service  @relation(fields: [serviceId], references: [id])
+  provider   Provider @relation(fields: [providerId], references: [id])
+
+  @@unique([serviceId, providerId])
+}
+
+model WebhookEvent {
+  id          Int      @id @default(autoincrement())
+  eventId     String   @unique  // idempotency key
+  type        String
+  processedAt DateTime @default(now())
+}
