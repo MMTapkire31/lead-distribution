@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Prowider Mini Lead Distribution System
 
-## Getting Started
+A full-stack lead distribution system built with Next.js, PostgreSQL, and Prisma.
 
-First, run the development server:
+## Live Demo
+https://lead-distribution-6xix.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## GitHub
+https://github.com/MMTapkire31/lead-distribution
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tech Stack
+- Frontend + Backend: Next.js (App Router)
+- Database: PostgreSQL (Neon)
+- ORM: Prisma
+- Real-time: Server-Sent Events (SSE)
+- Deployment: Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Setup Instructions
+1. Clone the repository
+2. Run `npm install`
+3. Create `.env` file with `DATABASE_URL=your_neon_connection_string`
+4. Run `npx prisma migrate dev`
+5. Run `npx prisma db seed`
+6. Run `npm run dev`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Allocation Algorithm
+Each new lead is assigned to exactly 3 providers:
+1. Mandatory providers are assigned first based on service type:
+   - Service 1 → Provider 1 always receives
+   - Service 2 → Provider 5 always receives
+   - Service 3 → Provider 1 and Provider 4 always receive
+2. Remaining slots are filled using round-robin from a predefined pool per service
+3. Round-robin state is persisted in the `AllocationState` table so rotation survives server restarts
+4. Providers with zero monthly quota are skipped
 
-## Learn More
+## Concurrency Handling
+All allocation logic runs inside a Prisma `$transaction` with a 15 second timeout. This ensures that when multiple leads are created simultaneously, each transaction locks the relevant rows and completes fully before the next one reads provider quota or allocation state. This prevents double assignment and quota overflow.
 
-To learn more about Next.js, take a look at the following resources:
+## Webhook Idempotency
+Every webhook call must include a unique `eventId`. Before processing, the system checks the `WebhookEvent` table for that `eventId`. If it already exists, the request is ignored and returns `alreadyProcessed: true`. If not, it processes the quota reset and saves the `eventId` to prevent future duplicates. This ensures calling the webhook multiple times has no additional effect.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Pages
+- `/request-service` — Customer form to submit service enquiry
+- `/dashboard` — Provider dashboard with real-time updates
+- `/test-tools` — Webhook simulation and stress testing panel
